@@ -32,17 +32,22 @@
   /* ---- mini event bus ---- */
   SitoGalattico.emitter = function emitter() {
     var handlers = {};
-    return {
-      on: function (name, fn) {
-        (handlers[name] || (handlers[name] = [])).push(fn);
-        return this;
-      },
-      emit: function (name, payload) {
-        (handlers[name] || []).forEach(function (fn) {
-          try { fn(payload); } catch (err) { console.error('[sito-galattico] handler ' + name, err); }
-        });
-      }
-    };
+    // niente "this": i metodi vengono copiati sugli oggetti che li espongono
+    function on(name, fn) { (handlers[name] || (handlers[name] = [])).push(fn); }
+    function off(name, fn) {
+      if (handlers[name]) handlers[name] = handlers[name].filter(function (f) { return f !== fn; });
+    }
+    /* come on, ma solo per la prossima volta */
+    function once(name, fn) {
+      var wrap = function (payload) { off(name, wrap); fn(payload); };
+      on(name, wrap);
+    }
+    function emit(name, payload) {
+      (handlers[name] || []).forEach(function (fn) {
+        try { fn(payload); } catch (err) { console.error('[sito-galattico] handler ' + name, err); }
+      });
+    }
+    return { on: on, off: off, once: once, emit: emit };
   };
 
   /* ---- utilità ---- */

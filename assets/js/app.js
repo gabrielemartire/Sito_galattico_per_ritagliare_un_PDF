@@ -9,6 +9,8 @@
   var view = SitoGalattico.view;
   var selection = SitoGalattico.selection;
   var output = SitoGalattico.output;
+  var zoom = SitoGalattico.zoom;
+  var refine = SitoGalattico.refine;
 
   var el = {};
   var lastCrop = null;
@@ -22,6 +24,7 @@
 
     view.mount(el.viewCanvas);
     selection.mount({ overlay: el.overlay, rectEl: el.selRect, canvas: el.viewCanvas });
+    zoom.mount({ stage: el.stage, holder: el.holder, canvas: el.viewCanvas });
 
     wireFile();
     wirePager();
@@ -31,6 +34,7 @@
     wireQueue();
     wireScale();
     wireModal();
+    wireZoom();
     wireKeyboard();
 
     updatePager();
@@ -45,8 +49,9 @@
       'stage', 'holder', 'empty', 'viewCanvas',
       'overlay', 'selRect', 'preview', 'mPage', 'mRot', 'mSize', 'mMm',
       'addBtn', 'printBtn', 'downloadBtn', 'clearBtn',
+      'zoomIn', 'zoomOut', 'zoomFit',
       'scaleReal', 'scaleFit', 'paper', 'paperCrop', 'paperNote',
-      'queuePanel', 'queueList', 'queueCount',
+      'queuePanel', 'queueList', 'queueCount', 'sheetTitle',
       'printAllBtn', 'downloadAllBtn', 'clearQueueBtn',
       'modal', 'modalShots', 'modalDownload', 'modalClose'
     ].forEach(function (id) { el[id] = $(id); });
@@ -235,6 +240,7 @@
       resetPreview();
       queue = [];
       renderQueue();
+      zoom.reset();
       setStatus('PDF caricato: ' + info.numPages +
         (info.numPages === 1 ? ' pagina.' : ' pagine.'), 'ok');
     });
@@ -243,11 +249,13 @@
       el.holder.hidden = false;
       el.empty.style.display = 'none';
       selection.setEnabled(true);
+      zoom.refresh();
       updatePager();
       updateMeta();
     });
 
     view.on('page', updatePager);
+    view.on('composed', function () { zoom.refresh(); });   // la rotazione cambia le misure
 
     view.on('error', function (info) {
       setStatus(info.message, 'err');
@@ -358,9 +366,11 @@
     return lastCrop;
   }
 
-  function cropFileName() {
-    var s = selection.get();
-    var px = s && s.px ? s.px : { w: 0, h: 0 };
+  function cropFileName(px) {
+    if (!px) {
+      var s = selection.get();
+      px = s && s.px ? s.px : { w: 0, h: 0 };
+    }
     var angle = view.getAngle();
     return view.getDocName() +
       '_p' + view.getPageNumber() +
@@ -383,7 +393,14 @@
         page: view.getPageNumber(),
         w: s.px.w,
         h: s.px.h,
-        mm: millimetres(s.px)
+        mm: millimetres(s.px),
+        // da dove viene, per poterlo rifinire dopo
+        src: {
+          page: view.getPageNumber(),
+          quarter: view.getQuarter(),
+          fine: view.getFine(),
+          px: { x: s.px.x, y: s.px.y, w: s.px.w, h: s.px.h }
+        }
       });
 
       selection.clear();
@@ -403,6 +420,7 @@
         title: view.getDocName() + ' — ritaglio p.' + view.getPageNumber(),
         mode: printMode(),
         sizes: [mm],
+        heading: el.sheetTitle.value,
         onRoute: function (route) {
           setStatus(route === 'window'
             ? 'Finestra di stampa aperta.'
@@ -427,6 +445,77 @@
     });
   }
 
+  /* ---------------- rifinitura dei ritagli in lista ---------------- */
+
+  function describePx(px) {
+    var mm = millimetres(px);
+    return px.w + ' × ' + px.h + ' px' + (mm ? ' · ≈ ' + mm.w + ' × ' + mm.h + ' mm' : '');
+  }
+
+  /* Riporta a schermo la pagina e la rotazione da cui viene un ritaglio. */
+  function showSource(src, done) {
+    var samePage = view.getPageNumber() === src.page;
+    var sameRot = view.getQuarter() === src.quarter && view.getFine() === src.fine;
+    if (samePage && sameRot) { done(); return; }
+
+    if (!selection.isEmpty()) { selection.clear(); resetPreview(); }
+    view.setRotation(src.quarter, src.fine);
+    el.rotRange.value = String(src.fine);
+    el.degOut.textContent = view.getFine().toFixed(1) + '°';
+    updateMeta();
+
+    if (samePage) { done(); return; }
+    setStatus('Apro la pagina ' + src.page + ' per rifinire il ritaglio…');
+    view.once('rendered', done);
+    view.goTo(src.page);
+  }
+
+  function refineQueueItem(i) {
+    var item = queue[i];
+    if (!item || !item.src) return;
+    showSource(item.src, function () {
+      refine.open({
+        canvas: el.viewCanvas,
+        rect: item.src.px,
+        title: 'Rifinisci il ritaglio ' + (i + 1) + ' (pag. ' + item.page + ')',
+        describe: describePx,
+        onApply: function (px) {
+          var canvas = output.crop(el.viewCanvas, px);
+          if (!canvas) return;
+          item.canvas = canvas;
+          item.dataUrl = canvas.toDataURL('image/png');
+          item.name = cropFileName(px);
+          item.w = px.w;
+          item.h = px.h;
+          item.mm = millimetres(px);
+          item.src.px = { x: px.x, y: px.y, w: px.w, h: px.h };
+          renderQueue();
+          setStatus('Ritaglio ' + (i + 1) + ' rifinito: ' + describePx(px) + '.', 'ok');
+        }
+      });
+    });
+  }
+
+  /* ---------------- zoom ---------------- */
+
+  function wireZoom() {
+    el.zoomIn.addEventListener('click', function () { zoom.zoomIn(); });
+    el.zoomOut.addEventListener('click', function () { zoom.zoomOut(); });
+    el.zoomFit.addEventListener('click', function () { zoom.fit(); });
+    zoom.on('change', updateZoom);
+    updateZoom();
+  }
+
+  function updateZoom() {
+    var on = view.hasDocument();
+    var level = zoom.get();
+    el.zoomFit.textContent = Math.round(level * 100) + '%';
+    el.zoomFit.title = level > 1 ? 'Torna a pagina intera' : 'Pagina intera';
+    el.zoomOut.disabled = !on || level <= 1;
+    el.zoomFit.disabled = !on || level <= 1;
+    el.zoomIn.disabled = !on || level >= 8;
+  }
+
   /* ---------------- lista dei ritagli ---------------- */
 
   function wireQueue() {
@@ -438,6 +527,8 @@
         title: view.getDocName() + ' — ' + queue.length + ' ritagli',
         mode: printMode(),
         sizes: queue.map(function (item) { return item.mm; }),
+        heading: el.sheetTitle.value,
+        captions: queue.map(function (item) { return item.caption || ''; }),
         onRoute: function (route) {
           setStatus((route === 'window'
             ? 'Finestra di stampa aperta: '
@@ -464,7 +555,13 @@
     });
 
     el.queueList.addEventListener('click', function (e) {
+      var fig = e.target.closest ? e.target.closest('figure') : null;
       var btn = e.target.closest ? e.target.closest('.remove') : null;
+      if (e.target.tagName === 'INPUT') return;   // si sta scrivendo la didascalia
+      if (fig && !btn) {
+        refineQueueItem(parseInt(fig.getAttribute('data-index'), 10));
+        return;
+      }
       if (!btn) return;
       var i = parseInt(btn.getAttribute('data-index'), 10);
       if (isNaN(i)) return;
@@ -481,6 +578,9 @@
 
     queue.forEach(function (item, i) {
       var fig = document.createElement('figure');
+      fig.setAttribute('data-index', i);
+      fig.title = item.src ? 'Clicca per rifinire il ritaglio' : '';
+      if (item.src) fig.className = 'refinable';
 
       var img = new Image();
       img.src = item.dataUrl;
@@ -497,8 +597,18 @@
       rm.setAttribute('aria-label', 'Rimuovi il ritaglio ' + (i + 1));
       rm.textContent = '×';
 
+      var note = document.createElement('input');
+      note.type = 'text';
+      note.className = 'caption';
+      note.value = item.caption || '';
+      note.placeholder = 'Didascalia';
+      note.maxLength = 200;
+      note.setAttribute('aria-label', 'Didascalia del ritaglio ' + (i + 1));
+      note.addEventListener('input', function () { item.caption = note.value; });
+
       fig.appendChild(img);
       fig.appendChild(cap);
+      fig.appendChild(note);
       fig.appendChild(rm);
       el.queueList.appendChild(fig);
     });
@@ -548,8 +658,19 @@
     ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]
   };
 
+  /* campi dove le frecce servono a muoversi nel testo */
+  function isTextField(node) {
+    if (!node) return false;
+    if (node.tagName === 'TEXTAREA' || node.isContentEditable) return true;
+    if (node.tagName !== 'INPUT') return false;
+    return !/^(range|radio|checkbox|button|submit|reset|file|color)$/i.test(node.type);
+  }
+
   function wireKeyboard() {
-    document.addEventListener('keydown', function (e) {
+    // in cattura: le frecce arrivano qui prima che slider, pulsanti o pagina le usino
+    global.addEventListener('keydown', function (e) {
+      if (refine.isOpen()) return;   // la finestra di rifinitura ha le sue scorciatoie
+
       if (e.key === 'Escape') {
         if (!el.modal.hidden) { closeModal(); return; }
         if (!selection.isEmpty()) {
@@ -560,15 +681,32 @@
         return;
       }
 
-      var tag = document.activeElement && document.activeElement.tagName;
-      var typing = tag === 'INPUT' || tag === 'TEXTAREA';
+      var typing = isTextField(document.activeElement);
       if (!view.hasDocument()) return;
 
       // PagSu / PagGiù: cambio pagina, sempre
       if (e.key === 'PageUp' && view.prev()) { afterPageChange(); e.preventDefault(); return; }
       if (e.key === 'PageDown' && view.next()) { afterPageChange(); e.preventDefault(); return; }
 
-      if (typing) return;   // lo slider usa le sue frecce
+      // con una selezione aperta le frecce sono sue, ovunque sia il focus
+      // (slider, pulsanti, scelte), tranne dove si sta scrivendo
+      var step0 = ARROWS[e.key];
+      if (step0 && !typing && !selection.isEmpty()) {
+        var d = e.shiftKey ? 10 : 1;   // Shift: 10 px alla volta
+        if (e.ctrlKey || e.metaKey) {
+          // Ctrl + frecce: ← → stringono e allargano il lato destro, ↑ ↓ quello in basso
+          selection.resizeBy(step0[0] * d, step0[1] * d);
+        } else {
+          selection.nudge(step0[0] * d, step0[1] * d);
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
+      if (typing) return;
+      var tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT') return;   // senza selezione lo slider e le scelte usano le loro frecce
 
       // Invio: aggiunge il ritaglio alla lista
       if (e.key === 'Enter' && !el.addBtn.disabled) {
@@ -577,15 +715,17 @@
         return;
       }
 
+      // zoom: + e − ingrandiscono e rimpiccioliscono, 0 torna a pagina intera
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === '+' || e.key === '=') { zoom.zoomIn(); e.preventDefault(); return; }
+        if (e.key === '-' || e.key === '_') { zoom.zoomOut(); e.preventDefault(); return; }
+        if (e.key === '0') { zoom.fit(); e.preventDefault(); return; }
+      }
+
       var step = ARROWS[e.key];
       if (!step) return;
 
-      if (!selection.isEmpty()) {
-        // frecce: spostano la selezione di 1 px, con Shift di 10
-        var d = e.shiftKey ? 10 : 1;
-        selection.nudge(step[0] * d, step[1] * d);
-        e.preventDefault();
-      } else if (step[1] === 0) {
+      if (selection.isEmpty() && step[1] === 0 && !e.ctrlKey && !e.metaKey) {
         // senza selezione, sinistra/destra cambiano pagina
         if (step[0] < 0 ? view.prev() : view.next()) { afterPageChange(); e.preventDefault(); }
       }

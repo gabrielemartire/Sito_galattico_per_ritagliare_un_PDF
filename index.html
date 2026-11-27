@@ -49,6 +49,11 @@
             <span class="count" id="pageCount" aria-live="polite">— / —</span>
             <button class="btn small" id="nextBtn" disabled aria-label="Pagina successiva">Succ. ›</button>
           </div>
+          <div class="row zoom" role="group" aria-label="Zoom della pagina">
+            <button class="btn small" id="zoomOut" disabled aria-label="Rimpicciolisci">−</button>
+            <button class="btn small ghost" id="zoomFit" disabled aria-label="Pagina intera">100%</button>
+            <button class="btn small" id="zoomIn" disabled aria-label="Ingrandisci">+</button>
+          </div>
           <div class="row rot-quick">
             <button class="btn small" id="rotLeft" disabled>↺ 90° a sinistra</button>
             <button class="btn small" id="rotRight" disabled>↻ 90° a destra</button>
@@ -69,7 +74,7 @@
           </div>
           <div class="canvas-holder" id="holder" hidden>
             <canvas id="viewCanvas"></canvas>
-            <div id="overlay" role="application" aria-label="Area di selezione sul documento">
+            <div id="overlay" role="application" tabindex="0" aria-label="Area di selezione sul documento: frecce per spostare, Ctrl più frecce per ridimensionare">
               <div id="selRect">
                 <i class="handle nw"></i><i class="handle ne"></i>
                 <i class="handle sw"></i><i class="handle se"></i>
@@ -77,7 +82,11 @@
             </div>
           </div>
         </div>
-        <p class="hint" id="stageHint">Trascina per selezionare · dentro il riquadro per spostarlo · dagli angoli per ridimensionarlo · <kbd>←↑↓→</kbd> per spostare di 1&nbsp;px (<kbd>Shift</kbd> 10&nbsp;px) · <kbd>Invio</kbd> per aggiungere alla lista · <kbd>Esc</kbd> per annullare · <kbd>PagSu</kbd>/<kbd>PagGiù</kbd> per cambiare pagina.</p>
+        <dl class="keys" id="stageHint">
+          <div><dt><kbd>←↑↓→</kbd></dt><dd>sposta la selezione di 1&nbsp;px</dd></div>
+          <div><dt>+ <kbd>Ctrl</kbd></dt><dd>ridimensiona</dd></div>
+          <div><dt>+ <kbd>Shift</kbd></dt><dd>10&nbsp;px alla volta</dd></div>
+        </dl>
       </div>
     </section>
 
@@ -119,13 +128,17 @@
   <section class="panel" id="queuePanel" hidden>
     <div class="panel-body">
       <h2 class="label">Da stampare <span class="count-badge" id="queueCount">0</span></h2>
+      <label class="sheet-title">
+        <span>Titolo dei fogli</span>
+        <input type="text" id="sheetTitle" placeholder="Facoltativo: compare in cima a ogni foglio" maxlength="120">
+      </label>
       <div class="queue" id="queueList"></div>
       <div class="row queue-actions">
         <button class="btn primary" id="printAllBtn">Stampa tutti</button>
         <button class="btn" id="downloadAllBtn">Scarica tutti i PNG</button>
         <button class="btn ghost" id="clearQueueBtn">Svuota la lista</button>
       </div>
-      <p class="hint">Ogni ritaglio viene stampato su un foglio separato, nell'ordine in cui lo hai aggiunto.</p>
+      <p class="hint">Clicca un ritaglio per rifinirlo. Sotto ognuno puoi scrivere una didascalia: se la lasci vuota, sul foglio non compare nulla. Ogni ritaglio viene stampato su un foglio separato, nell'ordine in cui lo hai aggiunto.</p>
     </div>
   </section>
 
@@ -133,6 +146,41 @@
     <span>Tutto gira nel browser: nessun file viene caricato online.</span>
     <span><a href="https://github.com/gabrielemartire/Sito_galattico_per_ritagliare_un_PDF" rel="noopener">Codice sorgente</a></span>
   </footer>
+</div>
+
+<!-- rifinitura al pixel della selezione, o di un ritaglio già in lista -->
+<div class="modal refine" id="refine" role="dialog" aria-modal="true" aria-labelledby="refineTitle" hidden>
+  <div class="card">
+    <div class="card-body">
+      <div class="refine-head">
+        <h2 class="label" id="refineTitle">Rifinisci la selezione</h2>
+        <div class="row">
+          <button class="btn small" id="refineMore" aria-label="Mostra più pagina attorno">− zoom</button>
+          <button class="btn small" id="refineLess" aria-label="Mostra meno pagina attorno">+ zoom</button>
+        </div>
+      </div>
+      <div class="refine-stage" id="refineStage">
+        <div class="refine-holder" id="refineHolder">
+          <canvas id="refineCanvas"></canvas>
+          <div id="refineOverlay" tabindex="0" aria-label="Riquadro da rifinire">
+            <div id="refineRect"></div>
+          </div>
+        </div>
+      </div>
+      <div class="refine-fields">
+        <label>X <input type="number" id="rfX" step="1" min="0"></label>
+        <label>Y <input type="number" id="rfY" step="1" min="0"></label>
+        <label>Larg. <input type="number" id="rfW" step="1" min="8"></label>
+        <label>Alt. <input type="number" id="rfH" step="1" min="8"></label>
+        <span class="refine-size" id="refineSize"></span>
+      </div>
+      <p class="hint">Trascina un lato o un angolo · dentro per spostare · <kbd>←↑↓→</kbd> sposta di 1&nbsp;px · <kbd>Ctrl</kbd> + <kbd>←↑↓→</kbd> ridimensiona lato destro e in basso · <kbd>Shift</kbd> 10&nbsp;px · <kbd>Invio</kbd> applica · <kbd>Esc</kbd> annulla.</p>
+      <div class="row">
+        <button class="btn primary" id="refineApply">Applica</button>
+        <button class="btn ghost" id="refineCancel">Annulla</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- mostrata solo se il browser blocca sia il popup sia la stampa da iframe -->
@@ -160,6 +208,8 @@
 <script src="assets/js/ruler.js"></script>
 <script src="assets/js/selection.js"></script>
 <script src="assets/js/output.js"></script>
+<script src="assets/js/zoom.js"></script>
+<script src="assets/js/refine.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

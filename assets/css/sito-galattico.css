@@ -132,10 +132,54 @@ input[type=range]:disabled{opacity:.4;cursor:not-allowed}
 .stage.drop{border-color:var(--accent);background:var(--accent-wash)}
 .canvas-holder{
   position:relative;display:inline-block;line-height:0;
+  flex:none;margin:auto;     /* margin:auto centra senza tagliare il bordo sinistro quando si ingrandisce */
 }
 .canvas-holder[hidden]{display:none}   /* l'attributo hidden deve vincere sulla regola qui sopra */
-#viewCanvas{display:block;max-width:100%;max-height:72vh;width:auto;height:auto;background:transparent}
-#overlay{position:absolute;inset:0;cursor:crosshair;touch-action:none}
+#viewCanvas{display:block;width:100%;height:auto;background:transparent}
+/* con un documento aperto la centratura la fa il margin:auto del contenitore */
+.stage:has(.canvas-holder:not([hidden])){align-items:flex-start;justify-content:flex-start;max-height:calc(72vh + 56px)}
+
+/* ---------- zoom ---------- */
+.zoom{gap:4px}
+.zoom #zoomFit{min-width:62px;font-variant-numeric:tabular-nums}
+
+/* ---------- scorciatoie ---------- */
+.keys{margin:14px 0 0;font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 18px}
+.keys div{display:flex;gap:6px;white-space:nowrap}
+.keys dt{color:var(--ink);font-weight:600}
+.keys dd{margin:0}
+.keys kbd{margin-right:2px}
+
+/* ---------- rifinitura ---------- */
+.modal.refine .card{max-width:min(1100px,96vw)}
+.refine-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.refine-head .label{margin:0}
+.refine-stage{display:flex;justify-content:center;background:#f2f2f2;padding:0;line-height:0}
+.refine-holder{position:relative;flex:none}
+.refine-holder canvas{display:block;width:100%;height:auto}
+.refine-holder.pixelated canvas{image-rendering:pixelated}
+#refineOverlay{position:absolute;inset:0;overflow:hidden;touch-action:none;outline:none}
+#refineRect{
+  position:absolute;outline:1px solid var(--accent);
+  box-shadow:0 0 0 9999px rgba(20,24,32,.38);
+}
+.refine-fields{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:14px;font-size:13px}
+.refine-fields label{display:flex;align-items:center;gap:6px;font-weight:600}
+.refine-fields input{width:84px;font:inherit;padding:5px 6px;border:2px solid var(--ink);border-radius:0;font-variant-numeric:tabular-nums}
+.refine-fields input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.refine-size{color:var(--muted);font-variant-numeric:tabular-nums}
+.queue figure.refinable{cursor:pointer}
+.queue .caption{
+  display:block;width:100%;margin-top:6px;padding:4px 6px;
+  font:inherit;font-size:12px;border:1px solid var(--ink);border-radius:0;background:#fff;
+}
+.queue .caption:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sheet-title{display:flex;flex-direction:column;gap:6px;max-width:520px;margin:0 0 18px;font-size:13px;font-weight:600}
+.sheet-title input{font:inherit;font-weight:400;font-size:14px;padding:8px 10px;border:2px solid var(--ink);border-radius:0}
+.sheet-title input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.queue figure.refinable:hover img{outline:2px solid var(--accent)}
+#overlay{position:absolute;inset:0;cursor:crosshair;touch-action:none;outline:none}
+#overlay:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #selRect{
   position:absolute;display:none;
   border:1px solid var(--accent);
@@ -455,11 +499,12 @@ html:root:has(#holder:not([hidden])) .btn.file:hover{background:var(--accent);bo
   /* ---------- testata: il titolo si scopre nel verso in cui si legge ---------- */
   h1{animation:fade-in .6s .5s both}
   h1 .a{animation:title-in 1.1s cubic-bezier(.2,.7,.1,1) both}
-  @keyframes title-in{from{clip-path:inset(0 100% 0 0)} to{clip-path:inset(0)}}
+  /* il taglio finale sborda di .3em: con line-height:.8 le gambe di g e p escono dal riquadro */
+  @keyframes title-in{from{clip-path:inset(-.3em 100% -.3em -.3em)} to{clip-path:inset(-.3em)}}
   @keyframes fade-in{from{opacity:0} to{opacity:1}}
   @media (min-width:900px){
     :root h1 .a{animation-name:title-in-vertical}
-    @keyframes title-in-vertical{from{clip-path:inset(0 0 100% 0)} to{clip-path:inset(0)}}
+    @keyframes title-in-vertical{from{clip-path:inset(-.3em -.3em 100% -.3em)} to{clip-path:inset(-.3em)}}
   }
 
   /* ---------- sezioni: la riga nera si disegna, il numero sale da sotto ---------- */

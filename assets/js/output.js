@@ -30,26 +30,44 @@
 
     /* Un ritaglio per foglio, nell'ordine ricevuto.
        opts.mode: 'real' stampa alle dimensioni reali in mm, 'fit' adatta al foglio.
-       opts.sizes: [{w, h}] in millimetri, uno per ritaglio, richiesto da 'real'. */
+       opts.sizes: [{w, h}] in millimetri, uno per ritaglio, richiesto da 'real'.
+       opts.heading: titolo in cima a ogni foglio (vuoto = nessun titolo).
+       opts.captions: [testo] didascalia sotto ogni ritaglio (vuota = nessuna). */
     function printDocument(dataUrls, title, opts) {
       opts = opts || {};
+      var esc = SitoGalattico.util.escapeHtml;
       var real = opts.mode === 'real';
       var sizes = opts.sizes || [];
+      var captions = opts.captions || [];
+      var heading = String(opts.heading || '').trim();
 
       var sheets = dataUrls.map(function (url, i) {
         var mm = sizes[i];
         var style = (real && mm && mm.w && mm.h)
           ? ' style="width:' + mm.w + 'mm;height:' + mm.h + 'mm"'
           : '';
-        return '<div class="sheet"><img src="' + url + '" alt=""' + style + '></div>';
+        var cap = String(captions[i] || '').trim();
+        return '<div class="sheet">' +
+          (heading ? '<h1>' + esc(heading) + '</h1>' : '') +
+          '<figure><img src="' + url + '" alt=""' + style + '>' +
+          (cap ? '<figcaption>' + esc(cap) + '</figcaption>' : '') +
+          '</figure></div>';
       }).join('');
 
+      // @page senza margini: il browser non ha spazio per intestazione e piè di pagina
+      // (indirizzo «about:blank», data, numeri). Il margine bianco lo fa ogni foglio.
       return '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">' +
-        '<title>' + SitoGalattico.util.escapeHtml(title) + '</title><style>' +
-        '@page{margin:' + SitoGalattico.PAPER.margin + 'mm}' +
-        'html,body{margin:0;padding:0;background:#fff}' +
-        '.sheet{page-break-after:always;break-after:page}' +
+        '<title>' + esc(heading || title) + '</title><style>' +
+        '@page{margin:0}' +
+        'html,body{margin:0;padding:0;background:#fff;color:#000}' +
+        'body{font-family:Archivo,"Helvetica Neue",Helvetica,Arial,sans-serif}' +
+        '.sheet{box-sizing:border-box;padding:' + SitoGalattico.PAPER.margin + 'mm;' +
+          'page-break-after:always;break-after:page}' +
         '.sheet:last-child{page-break-after:auto;break-after:auto}' +
+        'h1{margin:0 0 6mm;font-size:14pt;font-weight:700;line-height:1.25}' +
+        'figure{display:table;margin:0 auto}' +
+        'figcaption{display:table-caption;caption-side:bottom;padding-top:3mm;' +
+          'font-size:10.5pt;line-height:1.35;text-align:center}' +
         'img{display:block;margin:0 auto}' +
         (real ? 'img{max-width:none}' : 'img{max-width:100%;height:auto}') +
         '</style></head><body>' + sheets + '</body></html>';
@@ -64,7 +82,9 @@
       var dataUrls = list.map(function (c) { return c.toDataURL('image/png'); });
       var html = printDocument(dataUrls, opts.title || 'Sito galattico — ritagli', {
         mode: opts.mode,
-        sizes: opts.sizes
+        sizes: opts.sizes,
+        heading: opts.heading,
+        captions: opts.captions
       });
       var report = opts.onRoute || function () {};
       var blocked = opts.onBlocked || function () {};

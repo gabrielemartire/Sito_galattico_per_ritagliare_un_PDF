@@ -39,9 +39,18 @@ eq('in scala reale le immagini non vengono rimpicciolite', real.includes('img{ma
 const fit = out.printDocument(['a'], 'adatta', { mode: 'fit', sizes: [{ w: 68, h: 29 }] });
 eq('adatta al foglio ignora i mm', fit.includes('mm"'), false);
 eq('adatta al foglio limita la larghezza', fit.includes('img{max-width:100%;height:auto}'), true);
-eq('margine di pagina da PAPER', real.includes('@page{margin:10mm}'), true);
+eq('margine da PAPER, dentro il foglio', real.includes('.sheet{box-sizing:border-box;padding:10mm'), true);
 
 // --- area stampabile ---
 const P = win.SitoGalattico.PAPER;
 eq('A4 verticale stampabile', P.printable(false), { w: 190, h: 277 });
 eq('A4 orizzontale stampabile', P.printable(true), { w: 277, h: 190 });
+
+// --- foglio pulito, titolo e didascalie ---
+eq('niente margini di pagina: niente about:blank', doc1.includes('@page{margin:0}'), true);
+eq('senza titolo e didascalia non si aggiunge nulla', [doc1.includes('<h1>'), doc1.includes('<figcaption>')], [false, false]);
+const cap = out.printDocument(['a', 'b'], 'x', { heading: 'Biglietti <treno>', captions: ['Andata', '  '] });
+eq('titolo su ogni foglio', (cap.match(/<h1>Biglietti &lt;treno&gt;<\/h1>/g) || []).length, 2);
+eq('didascalia solo dove scritta', (cap.match(/<figcaption>/g) || []).length, 1);
+eq('didascalia del primo foglio', cap.includes('<figcaption>Andata</figcaption>'), true);
+eq('il titolo diventa anche il nome del documento', cap.includes('<title>Biglietti &lt;treno&gt;</title>'), true);

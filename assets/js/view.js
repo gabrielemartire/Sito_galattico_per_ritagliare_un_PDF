@@ -178,6 +178,17 @@
       return true;
     }
 
+    /* ripristina una rotazione salvata (quarti di giro + inclinazione fine) */
+    function setRotation(q, f) {
+      var nq = ((Math.round(q) % 4) + 4) % 4;
+      var nf = SitoGalattico.util.clamp(parseFloat(f) || 0, -10, 10);
+      if (nq === quarter && nf === fine) return false;
+      quarter = nq;
+      fine = nf;
+      compose();
+      return true;
+    }
+
     function resetRotation() {
       if (!quarter && !fine) return false;
       quarter = 0;
@@ -188,6 +199,7 @@
 
     return {
       on: bus.on,
+      once: bus.once,
       mount: mount,
       openFile: openFile,
       render: render,
@@ -198,6 +210,8 @@
       setFine: setFine,
       rotate90: rotate90,
       resetRotation: resetRotation,
+      setRotation: setRotation,
+      getQuarter: function () { return quarter; },
       getFine: function () { return fine; },
       getAngle: totalAngle,
       getPageNumber: function () { return pageNumber; },
